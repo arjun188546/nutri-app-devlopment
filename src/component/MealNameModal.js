@@ -27,7 +27,7 @@ const MealNameModal = ({ visible, onClose, onSubmit, imageUri }) => {
         }
     };
 
-    const mealPresets = ["Breakfast", "Lunch", "Dinner", "Snack", "Cheat Meal"];
+    const mealPresets = ["Breakfast", "Lunch", "Dinner"];
 
     return (
         <Modal
@@ -85,7 +85,7 @@ const MealNameModal = ({ visible, onClose, onSubmit, imageUri }) => {
                                 onPress={handleSubmit}
                                 disabled={!mealName.trim()}
                             >
-                                <Text style={styles.submitButtonText}>ANALYZE MEAL</Text>
+                                <Text style={styles.submitButtonText}>ADD</Text>
                                 <Ionicons name="sparkles" size={20} color="black" style={{ marginLeft: 8 }} />
                             </TouchableOpacity>
                         </View>

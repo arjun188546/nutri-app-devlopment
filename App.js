@@ -20,7 +20,7 @@ const Stack = createStackNavigator();
 // ProtectedHome REMOVED
 
 const App = () => {
-  console.log("App.js: Rendering App Component"); // ADDED LOG
+  console.log("App.js: Rendering App Component [Refreshed]"); // ADDED LOG
   const [loading, setLoading] = useState(true);
   const [initialRoute, setInitialRoute] = useState("Login");
 

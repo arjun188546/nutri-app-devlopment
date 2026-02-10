@@ -42,4 +42,4 @@ yarn-error.*
 *.tsbuildinfo
 
 # @end expo-cli
-.env
+.envtemp_backend/

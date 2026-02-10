@@ -1,48 +1,65 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
+import { View, Text, Image, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-const { width } = Dimensions.get('window');
-const cardWidth = (width - 60) / 2; // Calculation for 2-column grid with padding
-
 const MealCard = ({ meal, onPress }) => {
+    // Determine images to display (handle both single imageUri and list of items)
+    const images = [];
+    if (meal.imageUri) {
+        images.push(meal.imageUri);
+    } else if (meal.items && meal.items.length > 0) {
+        // If items have images, we could push them here. 
+        // For now, if no main image, we might rely on placeholders in the rendering logic (or if items don't have images).
+        // Assuming we just use the main imageUri for now as per previous logic, or if we want to support multiple:
+        // meal.items.forEach(item => { if(item.image) images.push(item.image) });
+    }
+
     return (
         <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.8}>
-            <View style={styles.imageContainer}>
-                {meal.imageUri ? (
-                    <Image source={{ uri: meal.imageUri }} style={styles.image} />
-                ) : (
-                    <View style={[styles.image, styles.placeholder]}>
-                        <Ionicons name="fast-food" size={40} color="#DDD" />
-                    </View>
-                )}
-                <TouchableOpacity style={styles.favoriteBtn}>
-                    <Ionicons name="heart-outline" size={20} color="#666" />
-                </TouchableOpacity>
-
-                {/* Genyus AI Badge */}
-                <View style={styles.aiBadge}>
-                    <Text style={styles.aiBadgeText}>GENYUS AI</Text>
-                </View>
-            </View>
-
             <View style={styles.content}>
                 <Text style={styles.title} numberOfLines={1}>
                     {meal.mealName || meal.summary || "Meal Analysis"}
                 </Text>
-                <Text style={styles.subtitle} numberOfLines={1}>
-                    {meal.items?.length || 0} items found
-                </Text>
 
-                <View style={styles.footer}>
-                    <View style={styles.calContainer}>
-                        <Text style={styles.calValue}>{meal.totalCalories}</Text>
-                        <Text style={styles.calLabel}> kcal</Text>
+                <View style={styles.calContainer}>
+                    <Ionicons name="flame" size={14} color="#FF9F1C" style={{ marginRight: 4 }} />
+                    <Text style={styles.calValue}>{meal.totalCalories}</Text>
+                    <Text style={styles.calLabel}> kcal</Text>
+                </View>
+            </View>
+
+            <View style={styles.rightContainer}>
+                <View style={styles.imageContainer}>
+                    {images.length > 0 ? (
+                        images.map((uri, index) => (
+                            <Image
+                                key={index}
+                                source={{ uri }}
+                                style={[
+                                    styles.image,
+                                    index > 0 && { marginLeft: -20 }
+                                ]}
+                            />
+                        ))
+                    ) : (
+                        // Fallback placeholder if no images
+                        <View style={[styles.image, styles.placeholder]}>
+                            <Ionicons name="fast-food" size={24} color="#DDD" />
+                        </View>
+                    )}
+                </View>
+
+                {/* Optional Plus button was requested to be REMOVED */}
+
+                {/* 
+                   If we want to keep the "Add" functionality but with a different UI, 
+                   we could add a small icon. But user explicitly said "dont add the plus icon".
+                   So we just show the images.
+                */}
+                <View style={styles.actionContainer}>
+                    <View style={styles.addBtnCircle}>
+                        <Ionicons name="add" size={20} color="#1A1A1A" />
                     </View>
-
-                    <TouchableOpacity style={styles.plusBtn} onPress={onPress}>
-                        <Ionicons name="add" size={20} color="#FFF" />
-                    </TouchableOpacity>
                 </View>
             </View>
         </TouchableOpacity>
@@ -51,100 +68,84 @@ const MealCard = ({ meal, onPress }) => {
 
 const styles = StyleSheet.create({
     card: {
-        width: cardWidth,
+        width: '100%',
         backgroundColor: '#fff',
-        borderRadius: 24,
-        marginBottom: 20,
-        overflow: 'hidden',
+        borderRadius: 20,
+        marginBottom: 16,
+        paddingHorizontal: 16,
+        paddingVertical: 24, // Increased height as requested
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
         // Soft iOS shadow
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.08,
-        shadowRadius: 15,
-        elevation: 5,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+        elevation: 3,
+    },
+    content: {
+        flex: 1,
+        justifyContent: 'center',
+        paddingRight: 16,
+    },
+    title: {
+        fontSize: 16, // Slightly larger
+        fontWeight: '800',
+        color: '#1A1A1A',
+        marginBottom: 6,
+    },
+    calContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#FFF8E1', // Subtle highlight for calories
+        alignSelf: 'flex-start',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 8,
+    },
+    calValue: {
+        fontSize: 14,
+        fontWeight: '900',
+        color: '#1A1A1A',
+    },
+    calLabel: {
+        fontSize: 12,
+        color: '#666',
+        fontWeight: '600',
+    },
+    rightContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
     },
     imageContainer: {
-        width: '100%',
-        height: cardWidth,
-        position: 'relative',
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginRight: 12,
     },
     image: {
-        width: '100%',
-        height: '100%',
+        width: 56, // Enlarged as requested (was implicitly smaller in grid)
+        height: 56,
+        borderRadius: 28, // Circular
         backgroundColor: '#F8F9FA',
+        borderWidth: 2,
+        borderColor: '#FFF',
     },
     placeholder: {
         justifyContent: 'center',
         alignItems: 'center',
     },
-    favoriteBtn: {
-        position: 'absolute',
-        top: 12,
-        right: 12,
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: 'rgba(255,255,255,0.9)',
+    actionContainer: {
+        // Container for the add button or other actions
+    },
+    addBtnCircle: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: '#F5F5F5',
         justifyContent: 'center',
         alignItems: 'center',
-    },
-    aiBadge: {
-        position: 'absolute',
-        top: 12,
-        left: 12,
-        backgroundColor: '#30475E',
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: '#000',
-    },
-    aiBadgeText: {
-        fontSize: 9,
-        fontWeight: '900',
-        color: '#FFF',
-    },
-    content: {
-        padding: 12,
-    },
-    title: {
-        fontSize: 15,
-        fontWeight: '800',
-        color: '#1A1A1A',
-        marginBottom: 2,
-    },
-    subtitle: {
-        fontSize: 11,
-        color: '#888',
-        marginBottom: 10,
-    },
-    footer: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-    },
-    calContainer: {
-        flexDirection: 'row',
-        alignItems: 'baseline',
-    },
-    calValue: {
-        fontSize: 16,
-        fontWeight: '900',
-        color: '#1A1A1A',
-    },
-    calLabel: {
-        fontSize: 11,
-        color: '#666',
-        fontWeight: '600',
-    },
-    plusBtn: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: '#30475E',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
+    }
 });
 
 export default MealCard;

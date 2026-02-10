@@ -19,6 +19,13 @@ export const userAllFoodApiSlice = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ["UserFood"],
     }),
+    addFoodItem: builder.mutation({
+      query: (itemData) => ({
+        url: "/api/addFoodItem",
+        method: "POST",
+        body: itemData,
+      }),
+    }),
     updateFood: builder.mutation({
       query: (mealData) => ({
         url: "/api/updateFood",
@@ -38,4 +45,4 @@ export const userAllFoodApiSlice = apiSlice.injectEndpoints({
   }),
 });
 
-export const { useGetUserFoodQuery, useAddFoodMutation,useUpdateFoodMutation, useRemoveFoodMutation } = userAllFoodApiSlice;
+export const { useGetUserFoodQuery, useAddFoodMutation, useUpdateFoodMutation, useRemoveFoodMutation, useAddFoodItemMutation } = userAllFoodApiSlice;

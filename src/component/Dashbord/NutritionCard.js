@@ -12,7 +12,7 @@ const MacroMiniCard = ({ label, current, goal, color, icon }) => {
 
   return (
     <View style={styles.miniCard}>
-      <Text style={styles.miniValue}>{left}g</Text>
+      <Text style={styles.miniValue}>{Math.round(left)}g</Text>
       <Text style={styles.miniLabel}>{label} left</Text>
       <View style={styles.miniProgressContainer}>
         <AnimatedCircularProgress
@@ -51,7 +51,7 @@ const NutritionCard = ({ consumed, goal, macros }) => {
       {/* Top Large Calorie Card */}
       <View style={styles.topCard}>
         <View style={styles.calorieTextContainer}>
-          <Text style={styles.calorieValue}>{caloriesLeft}</Text>
+          <Text style={styles.calorieValue}>{Math.round(caloriesLeft)}</Text>
           <Text style={styles.calorieLabel}>Calories left</Text>
         </View>
         <View style={styles.mainProgressContainer}>
@@ -126,13 +126,16 @@ const styles = StyleSheet.create({
   bottomGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
+    gap: 8, // Reduced gap for better fit on small screens
   },
   miniCard: {
-    backgroundColor: "#F8F8F8", // Subtle difference for mini cards
-    borderRadius: 24,
-    padding: 16,
-    width: CARD_WIDTH,
-    alignItems: "flex-start",
+    flex: 1, // Responsive width
+    backgroundColor: "#F8F8F8",
+    borderRadius: 20, // Slightly smaller radius to save space visually if needed, but 24 is fine. Keeping 24.
+    paddingVertical: 16,
+    paddingHorizontal: 8, // Reduce horizontal padding to prevent text overflow/wrapping issues causing width expansion
+    alignItems: "center",
+    // Removed minWidth to prevent overflow
   },
   miniValue: {
     fontSize: 20,
@@ -145,6 +148,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginTop: 2,
     marginBottom: 12,
+    textAlign: "center",
   },
   miniProgressContainer: {
     width: "100%",

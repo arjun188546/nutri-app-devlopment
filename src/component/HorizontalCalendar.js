@@ -5,7 +5,12 @@ import { verticalScale, moderateScale } from '../utils/Responsive';
 
 const HorizontalCalendar = ({ selectedDate, onDateSelect }) => {
     // ... logic remains same ...
-    const [currentWeek, setCurrentWeek] = useState(new Date());
+    const [currentWeek, setCurrentWeek] = useState(() => {
+        return selectedDate ? new Date(selectedDate) : new Date();
+    });
+
+    // Update calendar if selectedDate changes significantly (optional, but good for sync)
+    // For now, let's just make sure initial state is correct.
 
     const getDaysInWeek = (date) => {
         const days = [];
@@ -66,15 +71,44 @@ const HorizontalCalendar = ({ selectedDate, onDateSelect }) => {
 
             <View style={styles.daysContainer}>
                 {days.map((day, index) => {
-                    const isSelected = isSameDay(day, new Date(selectedDate));
+                    // Fix timezone issue: Create date string from local date components
+                    const year = day.getFullYear();
+                    const month = String(day.getMonth() + 1).padStart(2, '0');
+                    const dateNum = String(day.getDate()).padStart(2, '0');
+                    const dayString = `${year}-${month}-${dateNum}`;
+
+                    const isSelected = dayString === selectedDate;
+
+                    // Check if day is in the future
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    const dayDate = new Date(day);
+                    dayDate.setHours(0, 0, 0, 0);
+                    const isFuture = dayDate > today;
+
                     return (
                         <TouchableOpacity
                             key={index}
-                            style={[styles.dayBox, isSelected && styles.selectedDayBox]}
-                            onPress={() => onDateSelect(day.toISOString().split('T')[0])}
+                            style={[
+                                styles.dayBox,
+                                isSelected && styles.selectedDayBox,
+                                isFuture && styles.disabledDayBox
+                            ]}
+                            onPress={() => !isFuture && onDateSelect(dayString)}
+                            disabled={isFuture}
                         >
-                            <Text style={[styles.dayName, isSelected && styles.selectedDayText]}>{getDayName(day)}</Text>
-                            <Text style={[styles.dateText, isSelected && styles.selectedDayText]}>
+                            <Text style={[
+                                styles.dayName,
+                                isSelected && styles.selectedDayText,
+                                isFuture && styles.disabledDayText
+                            ]}>
+                                {getDayName(day)}
+                            </Text>
+                            <Text style={[
+                                styles.dateText,
+                                isSelected && styles.selectedDayText,
+                                isFuture && styles.disabledDayText
+                            ]}>
                                 {day.getDate().toString().padStart(2, '0')}
                             </Text>
                         </TouchableOpacity>
@@ -146,6 +180,12 @@ const styles = StyleSheet.create({
     },
     selectedDayText: {
         color: '#30475E', // Darker green for text when selected
+    },
+    disabledDayBox: {
+        opacity: 0.5,
+    },
+    disabledDayText: {
+        color: '#E0E0E0',
     },
 });
 

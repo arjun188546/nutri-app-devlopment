@@ -1,9 +1,9 @@
 import { StyleSheet, Text, View, ActivityIndicator, TouchableOpacity } from "react-native";
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import * as SecureStore from "expo-secure-store";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createStackNavigator } from "@react-navigation/stack";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import Dashboard from "../component/Dashbord/Dashbord";
 import PurchasePremium from "../component/PurchasePremium";
 import Diary from "../component/Diary";
@@ -21,18 +21,23 @@ import FoodDetailScreen from "../component/FoodDetailScreen";
 import * as ImagePicker from "expo-image-picker";
 import Toast from "react-native-toast-message";
 import ImageUploadModal from "../component/ImageUploadModal";
-import MealNameModal from "../component/MealNameModal";
-import { analyzeFoodImage, fetchMealHistory } from "../services/geminiService";
+// import MealNameModal from "../component/MealNameModal"; // Removed
+import { analyzeFoodImage } from "../services/geminiService";
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
 
 // --- Helper to get today's date string ---
-const getTodayDateString = () => new Date().toISOString().split('T')[0];
-
+const getTodayDateString = () => {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const date = String(today.getDate()).padStart(2, '0');
+  return `${year}-${month}-${date}`;
+};
 // --- Static Navigators ---
 
-const DashboardStack = ({ mealHistory, onMealPress, selectedDate, setSelectedDate }) => {
+const DashboardStack = ({ onMealPress, selectedDate, setSelectedDate }) => {
   if (!selectedDate) {
     return (
       <View style={styles.loadingContainer}>
@@ -47,7 +52,6 @@ const DashboardStack = ({ mealHistory, onMealPress, selectedDate, setSelectedDat
         {(props) => (
           <Dashboard
             {...props}
-            mealHistory={mealHistory}
             onMealPress={onMealPress}
             selectedDate={selectedDate}
             setSelectedDate={setSelectedDate}
@@ -56,7 +60,9 @@ const DashboardStack = ({ mealHistory, onMealPress, selectedDate, setSelectedDat
       </Stack.Screen>
       <Stack.Screen name="DashboardSearch" component={Search} options={{ headerShown: false }} />
       <Stack.Screen name="DashboardEdit" component={Edit} options={{ headerShown: false }} />
-      <Stack.Screen name="FoodDetail" component={FoodDetailScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="FoodDetail" options={{ headerShown: false }}>
+        {(props) => <FoodDetailScreen {...props} />}
+      </Stack.Screen>
     </Stack.Navigator>
   );
 };
@@ -79,8 +85,16 @@ const Placeholder = () => null;
 
 // --- Main Home Component ---
 
-const Home = () => {
-  const navigation = useNavigation();
+const Home = (props) => {
+  console.log("Home rendered with props keys:", Object.keys(props || {}));
+  const navigation = props.navigation; // || useNavigation(); // Fallback if needed, but let's see.
+
+  if (!navigation) {
+    console.error("Home: Navigation prop is missing!");
+    // return null; // Prevent crash? Or let it crash to see.
+  }
+
+
   const user = useSelector(selectCurrentUser);
 
   const nutriDetails = useMemo(() => ({
@@ -92,31 +106,11 @@ const Home = () => {
   }), []);
 
   const [uploadModalVisible, setUploadModalVisible] = useState(false);
-  const [mealNameModalVisible, setMealNameModalVisible] = useState(false);
+  // const [mealNameModalVisible, setMealNameModalVisible] = useState(false); // Removed
   const [pendingImage, setPendingImage] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [mealHistory, setMealHistory] = useState([]);
   const [selectedDate, setSelectedDate] = useState(getTodayDateString());
 
-  // Fetch history on mount
-  useEffect(() => {
-    let isMounted = true;
-    const loadHistory = async () => {
-      if (!user?.id) return;
-      try {
-        const history = await fetchMealHistory(user.id);
-        if (isMounted && Array.isArray(history)) {
-          setMealHistory(history);
-        } else if (isMounted) {
-          setMealHistory([]);
-        }
-      } catch (err) {
-        console.error("Failed to load history:", err);
-      }
-    };
-    loadHistory();
-    return () => { isMounted = false; };
-  }, [user?.id]);
 
   useEffect(() => {
     if (!user) {
@@ -128,8 +122,14 @@ const Home = () => {
     return null;
   }
 
-  const handleMealSubmit = async (mealName) => {
-    setMealNameModalVisible(false);
+  /* 
+   * ANALYZE & PREVIEW LOGIC 
+   * Refactored to skip naming modal initially. 
+   * 1. Upload/Capture 
+   * 2. Analyze immediately 
+   * 3. Show Preview (FoodDetailScreen)
+   */
+  const analyzeAndPreview = async (imageUri) => {
     setAnalyzing(true);
     Toast.show({
       type: 'info',
@@ -139,19 +139,27 @@ const Home = () => {
     });
 
     try {
-      const result = await analyzeFoodImage(pendingImage.uri, mealName, user?.id);
+      // Use a temporary name for analysis. User will name it later in Preview.
+      const tempName = "Scanned Meal";
+      const result = await analyzeFoodImage(imageUri, tempName, user?.id);
+
       if (result.success) {
-        setMealHistory(prev => [result, ...prev]);
         Toast.hide();
+        // Do NOT update mealHistory yet. Wait for user to "Add" in Preview.
         navigation.navigate("Dashboard", {
           screen: "FoodDetail",
-          params: { meal: result }
+          params: {
+            meal: result,
+            isPreview: true, // Flag to show Add/Discard buttons
+            imageUri: imageUri // Pass original URI for saving later
+          }
         });
       } else {
         Toast.show({ type: 'error', text1: 'Analysis Failed', text2: result.error });
       }
     } catch (err) {
       console.error(err);
+      Toast.show({ type: 'error', text1: 'Error', text2: 'Something went wrong during analysis.' });
     } finally {
       setAnalyzing(false);
     }
@@ -169,8 +177,10 @@ const Home = () => {
       base64: false,
     });
     if (!result.canceled) {
-      setPendingImage(result.assets[0]);
-      setMealNameModalVisible(true);
+      const asset = result.assets[0];
+      setPendingImage(asset);
+      // Directly analyze instead of opening name modal
+      analyzeAndPreview(asset.uri);
     }
   };
 
@@ -185,8 +195,10 @@ const Home = () => {
       base64: false,
     });
     if (!result.canceled) {
-      setPendingImage(result.assets[0]);
-      setMealNameModalVisible(true);
+      const asset = result.assets[0];
+      setPendingImage(asset);
+      // Directly analyze instead of opening name modal
+      analyzeAndPreview(asset.uri);
     }
   };
 
@@ -218,7 +230,6 @@ const Home = () => {
           {(props) => (
             <DashboardStack
               {...props}
-              mealHistory={mealHistory}
               onMealPress={(meal) => props.navigation.navigate("Dashboard", { screen: "FoodDetail", params: { meal } })}
               selectedDate={selectedDate}
               setSelectedDate={setSelectedDate}
@@ -264,12 +275,7 @@ const Home = () => {
         onPickImage={pickImageV2}
         onTakePhoto={takePhotoV2}
       />
-      <MealNameModal
-        visible={mealNameModalVisible}
-        onClose={() => setMealNameModalVisible(false)}
-        onSubmit={handleMealSubmit}
-        imageUri={pendingImage?.uri}
-      />
+
     </>
   );
 };

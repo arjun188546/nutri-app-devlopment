@@ -21,7 +21,7 @@ import { useGetUserFoodQuery } from "../../redux/userAddedFood/userAllFoodApiSli
 import HorizontalCalendar from "../HorizontalCalendar";
 import { verticalScale, moderateScale, SCREEN_HEIGHT } from "../../utils/Responsive";
 
-const Dashboard = ({ navigation, mealHistory, onMealPress, setSelectedDate, selectedDate }) => {
+const Dashboard = ({ navigation, onMealPress, setSelectedDate, selectedDate }) => {
     const user = useSelector(selectCurrentUser);
 
     // REAL DATA: Fetch nutrition goals
@@ -41,10 +41,10 @@ const Dashboard = ({ navigation, mealHistory, onMealPress, setSelectedDate, sele
     }), [nutriData]);
 
     const displayFood = useMemo(() => ({
-        totalCalories: userFoodData?.totalCalories || 0,
-        totalProtein: userFoodData?.totalProtein || 0,
-        totalFat: userFoodData?.totalFat || 0,
-        totalCarbs: userFoodData?.totalCarbs || 0,
+        totalCalories: Math.round(userFoodData?.totalCalories || 0),
+        totalProtein: Math.round(userFoodData?.totalProtein || 0),
+        totalFat: Math.round(userFoodData?.totalFat || 0),
+        totalCarbs: Math.round(userFoodData?.totalCarbs || 0),
     }), [userFoodData]);
 
     if (loadingNutri || loadingFood) {
@@ -54,6 +54,9 @@ const Dashboard = ({ navigation, mealHistory, onMealPress, setSelectedDate, sele
             </View>
         );
     }
+
+    // Prepare meal list from Redux data
+    const mealList = userFoodData?.food || [];
 
     return (
         <View style={styles.container}>
@@ -113,19 +116,52 @@ const Dashboard = ({ navigation, mealHistory, onMealPress, setSelectedDate, sele
 
                     {/* AI Analyzed Meals Grid */}
                     <View style={styles.gridContainer}>
-                        {mealHistory && mealHistory.length > 0 ? (
-                            mealHistory.map((meal, index) => (
-                                <MealCard
-                                    key={index}
-                                    meal={meal}
-                                    onPress={() => onMealPress(meal)}
-                                />
-                            ))
-                        ) : (
-                            <View style={styles.emptyContainer}>
-                                <Text style={styles.emptyText}>No AI meals yet. Use the (+) button to analyze!</Text>
-                            </View>
-                        )}
+                        {(() => {
+                            // Helper to extract displayable meals from history
+                            let displayMeals = [];
+
+                            if (mealList && Array.isArray(mealList)) {
+                                mealList.forEach(log => {
+                                    // If log has specific meal arrays (is a Daily Log)
+                                    if (log.breakfast || log.lunch || log.dinner || log.snacks) {
+                                        const categories = ['breakfast', 'lunch', 'dinner', 'snacks'];
+                                        categories.forEach(cat => {
+                                            if (log[cat] && log[cat].length > 0) {
+                                                // Calculate totals for the meal category
+                                                const items = log[cat];
+                                                const totalCals = items.reduce((sum, item) => sum + (item.calories || 0), 0);
+
+                                                displayMeals.push({
+                                                    mealName: cat.charAt(0).toUpperCase() + cat.slice(1), // Capitalize
+                                                    totalCalories: totalCals,
+                                                    items: items,
+                                                    // Use the first item's image as the main image if available
+                                                    imageUri: items[0]?.imageUri || items[0]?.image || null
+                                                });
+                                            }
+                                        });
+                                    }
+                                    // Fallback: If it's a flat list of meals (unlikely given previous logs but good for safety)
+                                    else if (log.mealName) {
+                                        displayMeals.push(log);
+                                    }
+                                });
+                            }
+
+                            return displayMeals.length > 0 ? (
+                                displayMeals.map((meal, index) => (
+                                    <MealCard
+                                        key={index}
+                                        meal={meal}
+                                        onPress={() => onMealPress(meal)}
+                                    />
+                                ))
+                            ) : (
+                                <View style={styles.emptyContainer}>
+                                    <Text style={styles.emptyText}>No AI meals yet. Use the (+) button to analyze!</Text>
+                                </View>
+                            );
+                        })()}
                     </View>
                     <View style={{ height: verticalScale(120) }} />
                 </View>
@@ -186,7 +222,7 @@ const styles = StyleSheet.create({
     },
     sectionTitle: { fontSize: moderateScale(22), fontWeight: '900', color: '#000' },
     seeMore: { fontSize: moderateScale(12), color: '#888', fontWeight: '700' },
-    gridContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+    gridContainer: { flexDirection: 'column', paddingBottom: 20 },
     emptyContainer: { width: '100%', padding: moderateScale(40), alignItems: 'center' },
     emptyText: { textAlign: 'center', color: '#999', fontSize: moderateScale(14) },
     macroSummary: {

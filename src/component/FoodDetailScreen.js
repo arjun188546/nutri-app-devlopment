@@ -1,43 +1,132 @@
-import React from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, SafeAreaView, Dimensions, StatusBar } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, Dimensions, StatusBar } from 'react-native';
+// import { useNavigation, useRoute } from '@react-navigation/native'; // Removed hooks
 import { Ionicons } from '@expo/vector-icons';
+import MealNameModal from './MealNameModal';
+import { useAddFoodMutation, useAddFoodItemMutation } from '../redux/userAddedFood/userAllFoodApiSlice';
+import { useSelector } from 'react-redux'; // Added useSelector
+import { selectCurrentUser } from '../redux/auth/authSlice'; // Import selector
+import Toast from 'react-native-toast-message';
 import { LinearGradient } from 'expo-linear-gradient';
 import MacroStat from './MacroStat';
 
-const { width } = Dimensions.get('window');
 
-const FoodDetailScreen = ({ route, navigation }) => {
-    const { meal } = route.params;
+const FoodDetailScreen = (props = {}) => {
+    const { route = {}, navigation } = props;
 
-    // Helper to extract numeric value from strings like "20-30 g (Estimated...)"
+    // ALL HOOKS MUST BE CALLED FIRST, UNCONDITIONALLY
+    const [modalVisible, setModalVisible] = useState(false);
+    const [addFood, { isLoading: isSaving }] = useAddFoodMutation();
+    const [addFoodItem, { isLoading: isSavingItems }] = useAddFoodItemMutation();
+    const user = useSelector(selectCurrentUser);
+    console.log("FoodDetailScreen - User:", user);
+
+    // NOW we can do conditional logic
+    const params = route?.params || {};
+    const { meal, isPreview, imageUri } = params;
+
+    console.log("FoodDetailScreen - meal:", meal ? "exists" : "missing");
+    console.log("FoodDetailScreen - navigation:", navigation ? "exists" : "missing");
+
+    // Safety check - if no meal data, show error screen
+    if (!meal) {
+        return (
+            <View style={styles.container}>
+                <StatusBar barStyle="dark-content" />
+                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                    <Text>No meal data found.</Text>
+                    {navigation && (
+                        <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: 20 }}>
+                            <Text style={{ color: 'blue', fontSize: 16 }}>Go Back</Text>
+                        </TouchableOpacity>
+                    )}
+                </View>
+            </View>
+        );
+    }
+
+    // Helper functions
     const getNum = (val) => {
-        if (!val) return 0;
         if (typeof val === 'number') return val;
-        if (typeof val !== 'string') return 0;
-        const match = val.match(/\d+/);
-        return match ? parseInt(match[0]) : 0;
-    };
-
-    // Helper to extract macro from item, checking multiple paths
-    const getMacro = (item, key) => {
-        // defined keys: protein, carbs, fat
-        // 1. item.nutritionalInfo[key]
-        if (item.nutritionalInfo && item.nutritionalInfo[key]) return item.nutritionalInfo[key];
-        // 2. item[key] (root level)
-        if (item[key]) return item[key];
-        // 3. item.nutritional_info?[key]
-        if (item.nutritional_info && item.nutritional_info[key]) return item.nutritional_info[key];
-        // 4. item.macros?[key]
-        if (item.macros && item.macros[key]) return item.macros[key];
-
+        if (typeof val === 'string') return parseFloat(val.replace(/[^0-9.]/g, '')) || 0;
         return 0;
     };
+    const getMacro = (items, key) => {
+        if (!Array.isArray(items)) return 0;
+        return items.reduce((sum, item) => sum + getNum(item[key]), 0);
+    };
 
-    // Aggregate totals based on extracted numbers
-    const totalProtein = meal.items?.reduce((acc, item) => acc + getNum(getMacro(item, 'protein')), 0) || 0;
-    const totalCarbs = meal.items?.reduce((acc, item) => acc + getNum(getMacro(item, 'carbs')), 0) || 0;
-    const totalFat = meal.items?.reduce((acc, item) => acc + getNum(getMacro(item, 'fat')), 0) || 0;
-    const totalKcal = getNum(meal.totalCalories);
+    const totalCalories = meal.totalCalories || meal.calories || getMacro(meal.items || [], 'calories');
+    const totalProtein = meal.totalProtein || meal.protein || getMacro(meal.items || [], 'protein');
+    const totalCarbs = meal.totalCarbs || meal.carbs || getMacro(meal.items || [], 'carbs');
+    const totalFat = meal.totalFat || meal.fat || getMacro(meal.items || [], 'fat');
+
+    const handleDiscard = () => {
+        if (navigation) {
+            navigation.goBack();
+        }
+    };
+
+    const handleAddPress = () => {
+        setModalVisible(true);
+    };
+
+    const handleSaveMeal = async (mealName) => {
+        setModalVisible(false);
+        try {
+            // The `scanFood` endpoint returns items with `_id` (created or found).
+            // We can directly use these IDs to add to the diary.
+
+            const itemIds = (meal.items || []).map(item => item._id).filter(Boolean);
+
+            if (itemIds.length === 0) {
+                throw new Error("No valid food items to save.");
+            }
+
+            // Normalize mealName key
+            let targetKey = mealName.toLowerCase();
+            if (!['breakfast', 'lunch', 'dinner'].includes(targetKey)) {
+                // If custom name not in B/L/D, default to 'dinner' as backend likely doesn't support 'snacks'.
+                // This ensures the meal is saved and visible.
+                targetKey = 'dinner';
+            }
+            console.log("Saving meal to diary with payload:", payload);
+
+            const payload = {
+                [targetKey]: itemIds
+            };
+
+            console.log("Saving meal to diary with payload:", payload);
+
+            const result = await addFood(payload).unwrap();
+            console.log("Meal saved successfully:", result);
+
+            Toast.show({
+                type: 'success',
+                text1: 'Meal Saved',
+                text2: `${mealName} added to your diary.`
+            });
+
+            // Navigate back to Dashboard (which will refresh automatically if using tags/rtk-query)
+            if (navigation) {
+                console.log("Navigating back to DashboardMain");
+                navigation.navigate('DashboardMain');
+            } else {
+                console.error("Navigation is undefined after saving meal");
+            }
+
+        } catch (error) {
+            console.error("Failed to save meal:", error);
+            Toast.show({
+                type: 'error',
+                text1: 'Save Failed',
+                text2: error.message || 'Could not save meal to diary.'
+            });
+        }
+    };
+
+
+
 
     return (
         <View style={styles.container}>
@@ -58,22 +147,22 @@ const FoodDetailScreen = ({ route, navigation }) => {
                             {/* Total Macro Row - Moved just above naming */}
                             <View style={styles.macroRowOverlay}>
                                 <View style={styles.overlayStat}>
-                                    <Text style={styles.overlayStatValue}>{totalKcal}</Text>
+                                    <Text style={styles.overlayStatValue}>{Math.round(totalCalories)}</Text>
                                     <Text style={styles.overlayStatLabel}>kcal</Text>
                                 </View>
                                 <View style={styles.overlayDivider} />
                                 <View style={styles.overlayStat}>
-                                    <Text style={styles.overlayStatValue}>{totalProtein}g</Text>
+                                    <Text style={styles.overlayStatValue}>{Math.round(totalProtein)}g</Text>
                                     <Text style={styles.overlayStatLabel}>protein</Text>
                                 </View>
                                 <View style={styles.overlayDivider} />
                                 <View style={styles.overlayStat}>
-                                    <Text style={styles.overlayStatValue}>{totalFat}g</Text>
+                                    <Text style={styles.overlayStatValue}>{Math.round(totalFat)}g</Text>
                                     <Text style={styles.overlayStatLabel}>fats</Text>
                                 </View>
                                 <View style={styles.overlayDivider} />
                                 <View style={styles.overlayStat}>
-                                    <Text style={styles.overlayStatValue}>{totalCarbs}g</Text>
+                                    <Text style={styles.overlayStatValue}>{Math.round(totalCarbs)}g</Text>
                                     <Text style={styles.overlayStatLabel}>carbo</Text>
                                 </View>
                             </View>
@@ -97,7 +186,7 @@ const FoodDetailScreen = ({ route, navigation }) => {
                     {meal.items?.map((item, idx) => (
                         <View key={idx} style={styles.itemCard}>
                             <View style={styles.itemHeader}>
-                                <Text style={styles.itemName}>{item.foodName}</Text>
+                                <Text style={styles.itemName}>{item.foodName || item.name}</Text>
                             </View>
 
                             <Text style={styles.itemDescription}>{item.description}</Text>
@@ -105,22 +194,22 @@ const FoodDetailScreen = ({ route, navigation }) => {
                             <View style={styles.infoSection}>
                                 <View style={styles.infoRow}>
                                     <View style={styles.infoBox}>
-                                        <Text style={styles.infoValue}>{item.calories}</Text>
+                                        <Text style={styles.infoValue}>{Math.round(item.calories || 0)}</Text>
                                         <Text style={styles.infoLabel}>CALORIES</Text>
                                     </View>
                                 </View>
 
                                 <View style={styles.miniGrid}>
                                     <View style={styles.miniStat}>
-                                        <Text style={styles.miniValue}>{getMacro(item, 'protein') || '0g'}</Text>
+                                        <Text style={styles.miniValue}>{Math.round(item.protein || 0)}g</Text>
                                         <Text style={styles.miniLabel}>PROTEIN</Text>
                                     </View>
                                     <View style={styles.miniStat}>
-                                        <Text style={styles.miniValue}>{getMacro(item, 'carbs') || '0g'}</Text>
+                                        <Text style={styles.miniValue}>{Math.round(item.carbs || 0)}g</Text>
                                         <Text style={styles.miniLabel}>CARBS</Text>
                                     </View>
                                     <View style={styles.miniStat}>
-                                        <Text style={styles.miniValue}>{getMacro(item, 'fat') || '0g'}</Text>
+                                        <Text style={styles.miniValue}>{Math.round(item.fat || 0)}g</Text>
                                         <Text style={styles.miniLabel}>FAT</Text>
                                     </View>
                                 </View>
@@ -129,7 +218,7 @@ const FoodDetailScreen = ({ route, navigation }) => {
                             <View style={styles.ingredientsSection}>
                                 <Text style={styles.ingredientsTitle}>KEY INGREDIENTS</Text>
                                 <View style={styles.tagCloud}>
-                                    {(item.ingredients || [item.foodName]).map((ing, i) => (
+                                    {(item.ingredients || [item.foodName || item.name]).map((ing, i) => (
                                         <View key={i} style={styles.ingredientTag}>
                                             <Text style={styles.tagText}>{ing}</Text>
                                         </View>
@@ -143,17 +232,81 @@ const FoodDetailScreen = ({ route, navigation }) => {
                 <View style={{ height: 120 }} />
             </ScrollView>
 
-            <View style={styles.footer}>
-                <TouchableOpacity style={styles.logBtn} onPress={() => navigation.goBack()}>
-                    <Text style={styles.logBtnText}>Log to Diary</Text>
+            {/* Preview Mode Buttons */}
+            {isPreview ? (
+                <View style={styles.previewButtonContainer}>
+                    <TouchableOpacity
+                        style={styles.discardButton}
+                        onPress={handleDiscard}
+                        activeOpacity={0.8}
+                    >
+                        <Text style={styles.discardButtonText}>Discard</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={styles.addButton}
+                        onPress={handleAddPress}
+                        activeOpacity={0.8}
+                    >
+                        <Text style={styles.addButtonText}>Add</Text>
+                    </TouchableOpacity>
+                </View>
+            ) : (
+                // Original "Log to Diary" button (or viewing mode)
+                <TouchableOpacity style={styles.logButton} onPress={() => navigation.goBack()}>
+                    <Text style={styles.logButtonText}>Log to Diary</Text>
                 </TouchableOpacity>
-            </View>
+            )}
+
+            <MealNameModal
+                visible={modalVisible}
+                onClose={() => setModalVisible(false)}
+                onSubmit={handleSaveMeal}
+                imageUri={imageUri || meal?.imageUri}
+            />
         </View>
     );
 };
 
+
+
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#FBFBFB' },
+    previewButtonContainer: {
+        flexDirection: 'row',
+        padding: 20,
+        backgroundColor: '#FFF',
+        borderTopWidth: 1,
+        borderTopColor: '#F0F0F0',
+        gap: 16,
+    },
+    discardButton: {
+        flex: 1,
+        backgroundColor: '#F5F5F5',
+        paddingVertical: 16,
+        borderRadius: 30,
+        alignItems: 'center',
+    },
+    discardButtonText: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: '#666',
+    },
+    addButton: {
+        flex: 1,
+        backgroundColor: '#212529',
+        paddingVertical: 16,
+        borderRadius: 30,
+        alignItems: 'center',
+    },
+    addButtonText: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: '#FFF',
+    },
+    container: {
+        flex: 1,
+        backgroundColor: '#F7F7F7',
+    },
     scrollContent: { paddingBottom: 20 },
     imageHeader: {
         width: '100%',
@@ -177,12 +330,12 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        backgroundColor: 'rgba(255,255,255,0.2)',
+        backgroundColor: 'rgba(0,0,0,0.5)', // Reduced tint for balanced visibility
         borderRadius: 20,
         paddingVertical: 12,
         paddingHorizontal: 16,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.3)',
+        borderColor: 'rgba(255,255,255,0.1)',
         marginBottom: 20,
     },
     overlayStat: { alignItems: 'center', flex: 1 },

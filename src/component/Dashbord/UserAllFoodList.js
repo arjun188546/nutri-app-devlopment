@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import MealCard from "../MealCard";
 
 const mealIcons = {
   Breakfast: "sunny-outline",
@@ -18,6 +19,11 @@ const mealIcons = {
 
 const UserAllFoodList = ({ userFood, userFoodDataIsLoading }) => {
   const navigation = useNavigation();
+  const [expandedMeals, setExpandedMeals] = useState({});
+
+  const toggleMeal = (mealType) => {
+    setExpandedMeals(prev => ({ ...prev, [mealType]: !prev[mealType] }));
+  };
 
   if (userFoodDataIsLoading) {
     return (
@@ -61,7 +67,7 @@ const UserAllFoodList = ({ userFood, userFoodDataIsLoading }) => {
           mealType,
         })
       }
-      style={styles.foodCard}
+      style={styles.foodItemCard}
     >
       <View style={styles.foodInfo}>
         <Text style={styles.foodName}>{item.item.name}</Text>
@@ -78,17 +84,45 @@ const UserAllFoodList = ({ userFood, userFoodDataIsLoading }) => {
 
   return (
     <View style={styles.container}>
-      {Object.entries(allFoods).map(([mealType, items]) =>
-        items.length > 0 ? (
+      {Object.entries(allFoods).map(([mealType, items]) => {
+        if (items.length === 0) return null;
+
+        // Calculate totals for the meal card
+        const totalCalories = Math.round(items.reduce((sum, item) => sum + (item.item.calories || 0), 0));
+
+        // Prepare meal object for MealCard
+        // Extract images from items if available (assuming item.item.image or similar might exist)
+        // Since we don't have explicit image URLs in the item data shown previously, 
+        // we might just not pass imageUri, or pass items to MealCard to let it extract if possible.
+        // If items don't have images, MealCard shows placeholder.
+        const mealData = {
+          mealName: mealType,
+          totalCalories: totalCalories,
+          items: items,
+          // imageUri: items[0]?.item?.image // Example if available
+        };
+
+        const isExpanded = expandedMeals[mealType];
+
+        return (
           <View key={mealType} style={styles.mealSection}>
-            <View style={styles.mealHeader}>
-              <Ionicons name={mealIcons[mealType]} size={18} color="#000" />
-              <Text style={styles.mealTitle}>{mealType.toUpperCase()}</Text>
+            {/* Header Section with MealCard */}
+            <View style={styles.mealHeaderWrapper}>
+              <MealCard
+                meal={mealData}
+                onPress={() => toggleMeal(mealType)}
+              />
             </View>
-            {items.map((item) => renderFoodItem(item, mealType))}
+
+            {/* Expanded List of Items */}
+            {isExpanded && (
+              <View style={styles.itemsList}>
+                {items.map((item) => renderFoodItem(item, mealType))}
+              </View>
+            )}
           </View>
-        ) : null
-      )}
+        );
+      })}
     </View>
   );
 };
@@ -114,35 +148,28 @@ const styles = StyleSheet.create({
     color: '#999',
   },
   mealSection: {
-    marginBottom: 24,
-  },
-  mealHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-    paddingLeft: 4,
-  },
-  mealTitle: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: '#000',
-    letterSpacing: 1.5,
-    marginLeft: 8,
-  },
-  foodCard: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    padding: 16,
     marginBottom: 10,
+  },
+  mealHeaderWrapper: {
+    marginBottom: 0,
+  },
+  itemsList: {
+    marginTop: -10,
+    marginBottom: 20,
+    marginLeft: 10,
+    borderLeftWidth: 2,
+    borderLeftColor: '#F0F0F0',
+    paddingLeft: 10,
+    paddingTop: 10,
+  },
+  foodItemCard: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    // Premium iOS Shadow
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
     borderWidth: 1,
     borderColor: '#F5F5F5',
   },
@@ -150,13 +177,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   foodName: {
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "700",
     color: "#1A1A1A",
     marginBottom: 2,
   },
   foodDetails: {
-    fontSize: 12,
+    fontSize: 11,
     color: "#888",
     fontWeight: "600",
   },
@@ -164,17 +191,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     backgroundColor: '#F8F9FA',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   calText: {
-    fontSize: 14,
-    fontWeight: "900",
+    fontSize: 12,
+    fontWeight: "800",
     color: "#000",
   },
   unitText: {
-    fontSize: 10,
+    fontSize: 9,
     color: "#666",
     fontWeight: "700",
   },

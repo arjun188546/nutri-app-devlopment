@@ -26,8 +26,15 @@ export const analyzeFoodImage = async (imageUri, mealName, userId) => {
         });
 
         if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(errorData.message || 'Failed to analyze image through backend');
+            const errorText = await response.text();
+            console.error("Backend Error Status:", response.status);
+            console.error("Backend Error Body:", errorText);
+            try {
+                const errorData = JSON.parse(errorText);
+                throw new Error(errorData.message || `Backend failed with status ${response.status}`);
+            } catch (e) {
+                throw new Error(`Backend failed with status ${response.status}: ${errorText}`);
+            }
         }
 
         const result = await response.json();
